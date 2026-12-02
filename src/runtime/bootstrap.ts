@@ -5,7 +5,7 @@ import {
   type OrientationStore,
 } from "../state/orientationStore";
 
-export const DEFAULT_HYDRATION_TIMEOUT_MS = 1500;
+const DEFAULT_HYDRATION_TIMEOUT_MS = 1500;
 
 export interface BootstrapRuntimeOptions {
   readonly store?: OrientationStore;
@@ -86,12 +86,11 @@ export function bootstrapRuntime(
       Promise.resolve(onReady()).then(
         () => {
           clearTimeout(timeoutId);
+          unsubscribe();
           if (!settled) {
-            unsubscribe();
             finishBootstrap();
             return;
           }
-          unsubscribe();
           applyHydratedOrientation();
         },
         () => {

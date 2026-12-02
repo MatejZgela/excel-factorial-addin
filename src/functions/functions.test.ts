@@ -14,7 +14,7 @@ import type {
   WorkerMessageEventLike,
   WorkerMessageHandler,
 } from "../worker/protocol";
-import { createFactorialRow } from "./functions";
+import { createFactorialRow, factorialRow } from "./functions";
 
 class FakeCustomFunctionsError {
   public readonly code: string;
@@ -285,5 +285,104 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
     await Promise.resolve();
 
     expect(store.getState().orientation).toBe("column");
+  });
+
+  it("hydrates fallback orientation and resolves cleanly when Office.onReady() rejects or throws", async () => {
+    const rejectStore = createOrientationStore("row");
+    await expect(
+      bootstrapRuntime({
+        store: rejectStore,
+        readOrientation: () => "column",
+        onReady: () => Promise.reject(new Error("Office host rejected")),
+        hydrationTimeoutMs: 5000,
+      }),
+    ).resolves.toBeUndefined();
+    expect(rejectStore.getState().orientation).toBe("column");
+
+    const throwStore = createOrientationStore("row");
+    await expect(
+      bootstrapRuntime({
+        store: throwStore,
+        readOrientation: () => "column",
+        onReady: () => {
+          throw new Error("Office host threw synchronously");
+        },
+        hydrationTimeoutMs: 5000,
+      }),
+    ).resolves.toBeUndefined();
+    expect(throwStore.getState().orientation).toBe("column");
+  });
+
+  it("evaluates exported factorialRow() for invalid and valid inputs and cleans up singleton Worker", async () => {
+    let invalidCaught: unknown;
+    try {
+      await factorialRow(-1);
+    } catch (error: unknown) {
+      invalidCaught = error;
+    }
+    expect(invalidCaught).toBeInstanceOf(FakeCustomFunctionsError);
+    if (invalidCaught instanceof FakeCustomFunctionsError) {
+      expect(invalidCaught.code).toBe(fakeCustomFunctions.ErrorCode.invalidNumber);
+    }
+
+    const originalWorkerDescriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "Worker",
+    );
+    const createdWorkers: FakeGlobalWorker[] = [];
+
+    class FakeGlobalWorker {
+      public onmessage: WorkerMessageHandler = null;
+      public onmessageerror: WorkerMessageHandler = null;
+      public onerror: WorkerErrorHandler = null;
+      private workerOnMessage: WorkerMessageHandler = null;
+
+      public constructor(_url: URL) {
+        const host: FactorialWorkerHost = {
+          set onmessage(handler: WorkerMessageHandler) {
+            thisHostOnMessage(handler);
+          },
+          postMessage: (response: FactorialWorkerResponse): void => {
+            const cloned = structuredClone(response);
+            queueMicrotask(() => {
+              this.onmessage?.({ data: cloned });
+            });
+          },
+        };
+        const thisHostOnMessage = (handler: WorkerMessageHandler): void => {
+          this.workerOnMessage = handler;
+        };
+        attachFactorialWorker(host);
+        createdWorkers.push(this);
+      }
+
+      public postMessage(request: FactorialWorkerRequest): void {
+        const cloned = structuredClone(request);
+        queueMicrotask(() => {
+          this.workerOnMessage?.({ data: cloned });
+        });
+      }
+
+      public terminate(): void {
+        this.onmessage = null;
+        this.onmessageerror = null;
+        this.onerror = null;
+        this.workerOnMessage = null;
+      }
+    }
+
+    Reflect.set(globalThis, "Worker", FakeGlobalWorker);
+    try {
+      await expect(factorialRow(3)).resolves.toEqual([[1, 1, 2, 6]]);
+      expect(createdWorkers).toHaveLength(1);
+    } finally {
+      // Reset the shared singleton client via onerror so no fake Worker instance leaks across tests.
+      createdWorkers[0]?.onerror?.({ message: "Test teardown" });
+      if (originalWorkerDescriptor) {
+        Object.defineProperty(globalThis, "Worker", originalWorkerDescriptor);
+      } else {
+        Reflect.deleteProperty(globalThis, "Worker");
+      }
+    }
   });
 });

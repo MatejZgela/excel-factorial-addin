@@ -6,9 +6,9 @@ export interface FactorialWorkerRequest {
   readonly n: unknown;
 }
 
-export type FactorialWorkerErrorCode = "INVALID_INPUT" | "WORKER_INTERNAL_ERROR";
+type FactorialWorkerErrorCode = "INVALID_INPUT" | "WORKER_INTERNAL_ERROR";
 
-export interface FactorialWorkerErrorPayload {
+interface FactorialWorkerErrorPayload {
   readonly code: FactorialWorkerErrorCode;
   readonly message: string;
 }

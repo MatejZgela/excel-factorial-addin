@@ -465,6 +465,34 @@ describe("createFactorialClient", () => {
     await expect(nextCall).resolves.toEqual([1, 1]);
   });
 
+  it("rejects cleanly if createWorker() throws synchronously and recovers on the next call", async () => {
+    let shouldThrow = true;
+    const worker = new FakeWorker();
+
+    const client = createFactorialClient(() => {
+      if (shouldThrow) {
+        throw new Error("SecurityError: Worker blocked by CSP.");
+      }
+      return worker;
+    });
+
+    await expect(client(4)).rejects.toThrow(
+      "SecurityError: Worker blocked by CSP.",
+    );
+
+    shouldThrow = false;
+    const recovered = client(2);
+    expect(worker.requests).toEqual([{ type: "compute", requestId: 1, n: 2 }]);
+
+    worker.emitMessage({
+      type: "result",
+      requestId: 1,
+      ok: true,
+      values: [1, 1, 2],
+    });
+    await expect(recovered).resolves.toEqual([1, 1, 2]);
+  });
+
   it("shares one monotonic prefix cache across concurrent requests in attachFactorialWorker", async () => {
     const multipliedSteps: number[] = [];
     const bridge = createInMemoryWorkerBridge((step) => {

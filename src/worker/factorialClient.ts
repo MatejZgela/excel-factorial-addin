@@ -13,7 +13,7 @@ import {
 } from "./protocol";
 
 export type FactorialClient = (n: unknown) => Promise<FactorialValue[]>;
-export type WorkerFactory = () => WorkerLike;
+type WorkerFactory = () => WorkerLike;
 
 interface PendingRequest {
   readonly input: unknown;

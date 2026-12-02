@@ -5,33 +5,6 @@ import {
 } from "../state/orientationStore";
 import { persistOrientation } from "./orientationStorage";
 
-export type WorkbookCalculationType = Excel.CalculationType | "FullRebuild";
-
-export interface ExcelApplicationLike {
-  calculate(calculationType: WorkbookCalculationType): void;
-}
-
-export interface ExcelRequestContextLike {
-  readonly workbook: {
-    readonly application: ExcelApplicationLike;
-  };
-  sync(): Promise<unknown>;
-}
-
-export interface ExcelRunOptionsLike {
-  readonly delayForCellEdit?: boolean;
-}
-
-export interface ExcelHostLike {
-  readonly CalculationType?: {
-    readonly fullRebuild: WorkbookCalculationType;
-  };
-  run<T>(
-    options: ExcelRunOptionsLike,
-    batch: (context: ExcelRequestContextLike) => Promise<T>,
-  ): Promise<T>;
-}
-
 export interface OrientationControllerDeps {
   readonly store?: OrientationStore;
   readonly persist?: (orientation: Orientation) => Promise<void>;
@@ -41,53 +14,6 @@ export interface OrientationControllerDeps {
 export interface OrientationController {
   readonly selectOrientation: (nextOrientation: Orientation) => Promise<void>;
   readonly retry: () => Promise<void>;
-}
-
-function defaultGetExcelHost(): ExcelHostLike | undefined {
-  if (typeof Excel === "undefined" || typeof Excel.run !== "function") {
-    return undefined;
-  }
-
-  return {
-    CalculationType: {
-      fullRebuild: Excel.CalculationType?.fullRebuild ?? "FullRebuild",
-    },
-    run<T>(
-      options: ExcelRunOptionsLike,
-      batch: (context: ExcelRequestContextLike) => Promise<T>,
-    ): Promise<T> {
-      const runOptions: Excel.RunOptions =
-        options.delayForCellEdit !== undefined
-          ? { delayForCellEdit: options.delayForCellEdit }
-          : {};
-
-      return Excel.run(runOptions, (context) =>
-        batch({
-          workbook: {
-            application: {
-              calculate(calculationType: WorkbookCalculationType): void {
-                if (
-                  typeof Excel.CalculationType !== "undefined" &&
-                  calculationType === Excel.CalculationType.fullRebuild
-                ) {
-                  context.workbook.application.calculate(
-                    Excel.CalculationType.fullRebuild,
-                  );
-                  return;
-                }
-                if (calculationType === "FullRebuild") {
-                  context.workbook.application.calculate("FullRebuild");
-                  return;
-                }
-                context.workbook.application.calculate(calculationType);
-              },
-            },
-          },
-          sync: () => context.sync(),
-        }),
-      );
-    },
-  };
 }
 
 function invokeAsync(fn: () => Promise<void>): Promise<void> {
@@ -117,26 +43,17 @@ function formatErrorMessage(reason: unknown): string {
  * change. `delayForCellEdit: true` queues recalculation cleanly instead of failing with
  * `InvalidOperationInCellEditMode` when the user clicks the Task Pane mid-cell edit.
  */
-export async function recalculateWorkbook(
-  getExcelHost: () => ExcelHostLike | null | undefined = defaultGetExcelHost,
-): Promise<void> {
-  let excelHost: ExcelHostLike | null | undefined;
-  try {
-    excelHost = getExcelHost();
-  } catch (error: unknown) {
-    throw new Error(
-      `Excel workbook runtime is unavailable: ${formatErrorMessage(error)}`,
-    );
-  }
-
-  if (!excelHost) {
+export async function recalculateWorkbook(): Promise<void> {
+  if (typeof Excel === "undefined" || typeof Excel.run !== "function") {
     throw new Error("Excel workbook runtime is unavailable.");
   }
 
-  const fullRebuild = excelHost.CalculationType?.fullRebuild ?? "FullRebuild";
-
-  await excelHost.run({ delayForCellEdit: true }, async (context) => {
-    context.workbook.application.calculate(fullRebuild);
+  await Excel.run({ delayForCellEdit: true }, async (context) => {
+    if (typeof Excel.CalculationType !== "undefined") {
+      context.workbook.application.calculate(Excel.CalculationType.fullRebuild);
+    } else {
+      context.workbook.application.calculate("FullRebuild");
+    }
     await context.sync();
   });
 }
@@ -146,7 +63,7 @@ export function createOrientationController(
 ): OrientationController {
   const store = deps.store ?? orientationStore;
   const persist = deps.persist ?? persistOrientation;
-  const recalculate = deps.recalculate ?? (() => recalculateWorkbook());
+  const recalculate = deps.recalculate ?? recalculateWorkbook;
 
   let activeOperationId = 0;
 

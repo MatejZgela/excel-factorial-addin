@@ -2,12 +2,22 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { Orientation } from "../domain/spill";
 import { createOrientationStore } from "../state/orientationStore";
 import {
-  type ExcelHostLike,
-  type ExcelRequestContextLike,
-  type ExcelRunOptionsLike,
   createOrientationController,
   recalculateWorkbook,
 } from "./orientationController";
+
+interface FakeExcelRunOptions {
+  readonly delayForCellEdit?: boolean;
+}
+
+interface FakeExcelContext {
+  readonly workbook: {
+    readonly application: {
+      calculate(calculationType: unknown): void;
+    };
+  };
+  sync(): Promise<void>;
+}
 
 function createDeferred(): {
   readonly promise: Promise<void>;
@@ -92,7 +102,7 @@ describe("orientationController & recalculateWorkbook", () => {
 
   it("invokes Excel.run({ delayForCellEdit: true }) with Excel.CalculationType.fullRebuild before context.sync()", async () => {
     const events: string[] = [];
-    let capturedOptions: ExcelRunOptionsLike | undefined;
+    let capturedOptions: FakeExcelRunOptions | undefined;
 
     const fakeExcelGlobal = {
       CalculationType: {
@@ -101,8 +111,8 @@ describe("orientationController & recalculateWorkbook", () => {
         fullRebuild: "FullRebuild",
       },
       run: async <T>(
-        options: ExcelRunOptionsLike,
-        batch: (context: ExcelRequestContextLike) => Promise<T>,
+        options: FakeExcelRunOptions,
+        batch: (context: FakeExcelContext) => Promise<T>,
       ): Promise<T> => {
         capturedOptions = options;
         return batch({
@@ -127,36 +137,38 @@ describe("orientationController & recalculateWorkbook", () => {
     expect(capturedOptions).toEqual({ delayForCellEdit: true });
     expect(events).toEqual(["calculate:FullRebuild", "sync"]);
 
-    const hostEvents: string[] = [];
-    const customHost: ExcelHostLike = {
-      CalculationType: { fullRebuild: "FullRebuild" },
-      async run(options, batch) {
-        hostEvents.push(`delay:${String(options.delayForCellEdit)}`);
+    const fallbackEvents: string[] = [];
+    let fallbackOptions: FakeExcelRunOptions | undefined;
+
+    Reflect.set(globalThis, "Excel", {
+      run: async <T>(
+        options: FakeExcelRunOptions,
+        batch: (context: FakeExcelContext) => Promise<T>,
+      ): Promise<T> => {
+        fallbackOptions = options;
         return batch({
           workbook: {
             application: {
               calculate(calculationType): void {
-                hostEvents.push(`calculate:${String(calculationType)}`);
+                fallbackEvents.push(`calculate:${String(calculationType)}`);
               },
             },
           },
           sync: async () => {
-            hostEvents.push("sync");
+            fallbackEvents.push("sync");
           },
         });
       },
-    };
+    });
 
-    await recalculateWorkbook(() => customHost);
-    expect(hostEvents).toEqual([
-      "delay:true",
-      "calculate:FullRebuild",
-      "sync",
-    ]);
+    await recalculateWorkbook();
+
+    expect(fallbackOptions).toEqual({ delayForCellEdit: true });
+    expect(fallbackEvents).toEqual(["calculate:FullRebuild", "sync"]);
   });
 
   it("throws explicitly when the Excel workbook runtime is unavailable", async () => {
-    await expect(recalculateWorkbook(() => undefined)).rejects.toThrow(
+    await expect(recalculateWorkbook()).rejects.toThrow(
       "Excel workbook runtime is unavailable.",
     );
   });

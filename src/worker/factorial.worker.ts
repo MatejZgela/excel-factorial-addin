@@ -3,7 +3,6 @@ import { InvalidFactorialInputError } from "../domain/validation";
 import {
   type FactorialWorkerHost,
   type FactorialWorkerResponse,
-  type WorkerMessageHandler,
   isFactorialWorkerRequest,
 } from "./protocol";
 
@@ -71,12 +70,5 @@ export function attachFactorialWorker(
 // Auto-attach only inside a real Dedicated Worker global scope (`self` exists, `document` does not),
 // keeping Node/Vitest imports side-effect-free.
 if (typeof self !== "undefined" && typeof document === "undefined") {
-  attachFactorialWorker({
-    set onmessage(handler: WorkerMessageHandler) {
-      self.onmessage = handler;
-    },
-    postMessage(response: FactorialWorkerResponse) {
-      self.postMessage(response);
-    },
-  });
+  attachFactorialWorker(self);
 }

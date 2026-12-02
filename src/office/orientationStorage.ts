@@ -23,6 +23,7 @@ export interface LocalStorageLike {
 
 export interface OrientationStorageDeps {
   readonly getDocumentSettings?: () => DocumentSettingsLike | null | undefined;
+  readonly getDocumentUrl?: () => string | null | undefined;
   readonly getLocalStorage?: () => LocalStorageLike | null | undefined;
 }
 
@@ -37,11 +38,35 @@ function defaultGetDocumentSettings(): DocumentSettingsLike | undefined {
   return Office.context?.document?.settings;
 }
 
+function defaultGetDocumentUrl(): string | undefined {
+  if (typeof Office === "undefined") {
+    return undefined;
+  }
+  return Office.context?.document?.url;
+}
+
 function defaultGetLocalStorage(): LocalStorageLike | undefined {
   if (typeof globalThis === "undefined" || !("localStorage" in globalThis)) {
     return undefined;
   }
   return globalThis.localStorage;
+}
+
+function resolveLocalStorageKey(
+  getDocumentUrl: () => string | null | undefined,
+): string {
+  try {
+    const rawUrl = getDocumentUrl();
+    if (typeof rawUrl === "string") {
+      const trimmedUrl = rawUrl.trim();
+      if (trimmedUrl.length > 0) {
+        return `${ORIENTATION_STORAGE_KEY}:${trimmedUrl}`;
+      }
+    }
+  } catch {
+    // Fall back to the unscoped key if Office.context.document.url is unavailable.
+  }
+  return ORIENTATION_STORAGE_KEY;
 }
 
 /**
@@ -50,8 +75,8 @@ function defaultGetLocalStorage(): LocalStorageLike | undefined {
  *    Corrupt workbook values default directly to `'row'` rather than leaking `localStorage`
  *    across unrelated workbooks.
  * 2. `localStorage` fallback (evaluated inside `try/catch` because sandboxed cross-origin
- *    iframes can throw `SecurityError` on property access) when workbook settings are unset
- *    or unavailable.
+ *    iframes can throw `SecurityError` on property access) scoped by `Office.context.document.url`
+ *    when available so multi-workbook sessions never cross-contaminate.
  * 3. Safe default `'row'`.
  */
 export function readPersistedOrientation(
@@ -59,6 +84,7 @@ export function readPersistedOrientation(
 ): Orientation {
   const getDocumentSettings =
     deps.getDocumentSettings ?? defaultGetDocumentSettings;
+  const getDocumentUrl = deps.getDocumentUrl ?? defaultGetDocumentUrl;
   const getLocalStorage = deps.getLocalStorage ?? defaultGetLocalStorage;
 
   try {
@@ -75,10 +101,12 @@ export function readPersistedOrientation(
     // Fall back to localStorage if Office.context.document.settings is unavailable.
   }
 
+  const storageKey = resolveLocalStorageKey(getDocumentUrl);
+
   try {
     const storage = getLocalStorage();
     if (storage) {
-      const rawFromStorage = storage.getItem(ORIENTATION_STORAGE_KEY);
+      const rawFromStorage = storage.getItem(storageKey);
       if (isOrientation(rawFromStorage)) {
         return rawFromStorage;
       }
@@ -92,7 +120,8 @@ export function readPersistedOrientation(
 
 /**
  * Persists orientation to `Office.context.document.settings` (`set` + promisified `saveAsync`)
- * and mirrors to `localStorage` inside `try/catch` for reload fallback resilience.
+ * and mirrors to `localStorage` (scoped by `Office.context.document.url` when available)
+ * inside `try/catch` for reload fallback resilience.
  */
 export async function persistOrientation(
   orientation: Orientation,
@@ -100,11 +129,13 @@ export async function persistOrientation(
 ): Promise<void> {
   const getDocumentSettings =
     deps.getDocumentSettings ?? defaultGetDocumentSettings;
+  const getDocumentUrl = deps.getDocumentUrl ?? defaultGetDocumentUrl;
   const getLocalStorage = deps.getLocalStorage ?? defaultGetLocalStorage;
+  const storageKey = resolveLocalStorageKey(getDocumentUrl);
 
   try {
     const storage = getLocalStorage();
-    storage?.setItem(ORIENTATION_STORAGE_KEY, orientation);
+    storage?.setItem(storageKey, orientation);
   } catch {
     // Ignore SecurityError / QuotaExceededError in restricted iframe storage contexts.
   }

@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "webpack --mode production",
+    "start": "webpack serve --mode development",
     "dev-server": "webpack serve --mode development",
     "validate": "office-addin-manifest validate manifest.xml"
   },
@@ -22,7 +23,8 @@
     "@types/react-dom": "^19.3.0",
     "copy-webpack-plugin": "^14.0.0",
     "css-loader": "^7.1.5",
-    "custom-functions-metadata-plugin": "^3.0.1",
+    "custom-functions-metadata": "^3.0.1",
+    "happy-dom": "^21.0.4",
     "html-webpack-plugin": "^5.6.8",
     "office-addin-dev-certs": "^3.0.1",
     "office-addin-manifest": "^3.0.1",

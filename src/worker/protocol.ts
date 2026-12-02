@@ -27,36 +27,24 @@ export type FactorialWorkerResponse =
       readonly error: FactorialWorkerErrorPayload;
     };
 
-export interface WorkerMessageEventLike {
-  readonly data: unknown;
-}
-
-export interface WorkerErrorEventLike {
-  readonly message?: string;
-  readonly error?: unknown;
-}
-
-export type WorkerMessageHandler = ((event: WorkerMessageEventLike) => void) | null;
-export type WorkerErrorHandler = ((event: WorkerErrorEventLike) => void) | null;
-
 /**
- * Minimal worker port decoupling `factorialClient` from DOM `Worker` / `ErrorEvent` globals
- * so browser `Worker` adapters and plain Node test doubles typecheck without `as` casts.
+ * Minimal worker port matching DOM `Worker` directly via contravariant handler `this: never`
+ * so `new Worker(...)` and Node test doubles satisfy one contract without wrapper adapters or casts.
  */
 export interface WorkerLike {
-  set onmessage(handler: WorkerMessageHandler);
-  set onmessageerror(handler: WorkerMessageHandler);
-  set onerror(handler: WorkerErrorHandler);
+  onmessage: ((this: never, event: MessageEvent) => unknown) | null;
+  onmessageerror: ((this: never, event: MessageEvent) => unknown) | null;
+  onerror: ((this: never, event: ErrorEvent) => unknown) | null;
   postMessage(message: FactorialWorkerRequest): void;
   terminate(): void;
 }
 
 /**
- * Minimal host port decoupling `attachFactorialWorker` from `DedicatedWorkerGlobalScope`
+ * Minimal host port matching `DedicatedWorkerGlobalScope` (`self`) directly
  * so Dedicated Worker bootstrap and in-memory test hosts share one cast-free contract.
  */
 export interface FactorialWorkerHost {
-  set onmessage(handler: WorkerMessageHandler);
+  onmessage: ((this: never, event: MessageEvent) => unknown) | null;
   postMessage(message: FactorialWorkerResponse): void;
 }
 

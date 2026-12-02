@@ -5,10 +5,7 @@ import {
 } from "../domain/validation";
 import {
   type FactorialWorkerRequest,
-  type WorkerErrorEventLike,
-  type WorkerErrorHandler,
   type WorkerLike,
-  type WorkerMessageHandler,
   isFactorialWorkerResponse,
 } from "./protocol";
 
@@ -22,33 +19,15 @@ interface PendingRequest {
 }
 
 function createDefaultWorker(): WorkerLike {
-  const worker = new Worker(
+  return new Worker(
     new URL(
       /* webpackChunkName: "factorial.worker" */ "./factorial.worker.ts",
       import.meta.url,
     ),
   );
-
-  return {
-    set onmessage(handler: WorkerMessageHandler) {
-      worker.onmessage = handler;
-    },
-    set onmessageerror(handler: WorkerMessageHandler) {
-      worker.onmessageerror = handler;
-    },
-    set onerror(handler: WorkerErrorHandler) {
-      worker.onerror = handler;
-    },
-    postMessage(message: FactorialWorkerRequest) {
-      worker.postMessage(message);
-    },
-    terminate() {
-      worker.terminate();
-    },
-  };
 }
 
-function toWorkerCrashError(event: WorkerErrorEventLike): Error {
+function toWorkerCrashError(event: ErrorEvent): Error {
   const detail =
     typeof event.message === "string" && event.message.trim().length > 0
       ? event.message

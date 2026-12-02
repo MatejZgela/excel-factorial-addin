@@ -9,10 +9,7 @@ import type {
   FactorialWorkerHost,
   FactorialWorkerRequest,
   FactorialWorkerResponse,
-  WorkerErrorHandler,
   WorkerLike,
-  WorkerMessageEventLike,
-  WorkerMessageHandler,
 } from "../worker/protocol";
 import { createFactorialRow, factorialRow } from "./functions";
 
@@ -58,46 +55,42 @@ function createDeferred(): {
 
 function createInMemoryWorkerClient(onMultiply?: (step: number) => void) {
   return createFactorialClient((): WorkerLike => {
-    let clientOnMessage: ((event: WorkerMessageEventLike) => void) | null =
-      null;
-    let workerOnMessage: ((event: WorkerMessageEventLike) => void) | null =
-      null;
-
-    const host: FactorialWorkerHost = {
-      set onmessage(
-        handler: ((event: WorkerMessageEventLike) => void) | null,
-      ) {
-        workerOnMessage = handler;
+    const workerClient: WorkerLike & {
+      onmessage: ((event: MessageEvent) => void) | null;
+      onmessageerror: ((event: MessageEvent) => void) | null;
+      onerror: ((event: ErrorEvent) => void) | null;
+    } = {
+      onmessage: null,
+      onmessageerror: null,
+      onerror: null,
+      postMessage(request: FactorialWorkerRequest): void {
+        const cloned = structuredClone(request);
+        queueMicrotask(() => {
+          host.onmessage?.(new MessageEvent("message", { data: cloned }));
+        });
       },
+      terminate(): void {
+        workerClient.onmessage = null;
+        host.onmessage = null;
+      },
+    };
+
+    const host: FactorialWorkerHost & {
+      onmessage: ((event: MessageEvent) => void) | null;
+    } = {
+      onmessage: null,
       postMessage(response: FactorialWorkerResponse): void {
         const cloned = structuredClone(response);
         queueMicrotask(() => {
-          clientOnMessage?.({ data: cloned });
+          workerClient.onmessage?.(
+            new MessageEvent("message", { data: cloned }),
+          );
         });
       },
     };
 
     attachFactorialWorker(host, onMultiply);
-
-    return {
-      set onmessage(
-        handler: ((event: WorkerMessageEventLike) => void) | null,
-      ) {
-        clientOnMessage = handler;
-      },
-      set onmessageerror(_handler: WorkerMessageHandler) { },
-      set onerror(_handler: WorkerErrorHandler) { },
-      postMessage(request: FactorialWorkerRequest): void {
-        const cloned = structuredClone(request);
-        queueMicrotask(() => {
-          workerOnMessage?.({ data: cloned });
-        });
-      },
-      terminate(): void {
-        clientOnMessage = null;
-        workerOnMessage = null;
-      },
-    };
+    return workerClient;
   });
 }
 
@@ -242,39 +235,103 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
     }
   });
 
-  it("falls back after hydrationTimeoutMs when Office.onReady() stalls and reconciles on late arrival", async () => {
+  it("falls back after hydrationTimeoutMs when Office.onReady() stalls, reconciles on late arrival, and recalculates only when orientation changes", async () => {
     const store = createOrientationStore("row");
     const delayedOnReady = createDeferred();
     let officeSettingsAvailable = false;
+    let recalcCalls = 0;
 
     const readOrientation = (): Orientation =>
-      officeSettingsAvailable ? "row" : "column";
+      officeSettingsAvailable ? "column" : "row";
 
     await bootstrapRuntime({
       store,
       readOrientation,
       onReady: () => delayedOnReady.promise,
+      recalculate: async () => {
+        recalcCalls += 1;
+      },
       hydrationTimeoutMs: 15,
     });
 
-    expect(store.getState().orientation).toBe("column");
+    expect(store.getState().orientation).toBe("row");
+    expect(recalcCalls).toBe(0);
 
     officeSettingsAvailable = true;
     delayedOnReady.resolve();
     await delayedOnReady.promise;
     await Promise.resolve();
+    await Promise.resolve();
 
-    expect(store.getState().orientation).toBe("row");
+    expect(store.getState().orientation).toBe("column");
+    expect(store.getState().isRecalculating).toBe(false);
+    expect(store.getState().error).toBeNull();
+    expect(recalcCalls).toBe(1);
+
+    // Late Office.onReady() resolving to the same orientation must not recalculate.
+    const unchangedStore = createOrientationStore("row");
+    const unchangedOnReady = createDeferred();
+    let unchangedRecalcCalls = 0;
+
+    await bootstrapRuntime({
+      store: unchangedStore,
+      readOrientation: () => "column",
+      onReady: () => unchangedOnReady.promise,
+      recalculate: async () => {
+        unchangedRecalcCalls += 1;
+      },
+      hydrationTimeoutMs: 15,
+    });
+
+    expect(unchangedStore.getState().orientation).toBe("column");
+    unchangedOnReady.resolve();
+    await unchangedOnReady.promise;
+    await Promise.resolve();
+
+    expect(unchangedStore.getState().orientation).toBe("column");
+    expect(unchangedRecalcCalls).toBe(0);
   });
 
-  it("does not overwrite an explicit manual user toggle when a delayed Office.onReady() resolves late", async () => {
+  it("surfaces late-hydration recalculation errors cleanly in the store without unhandled rejections", async () => {
     const store = createOrientationStore("row");
     const delayedOnReady = createDeferred();
+    let officeSettingsAvailable = false;
+
+    await bootstrapRuntime({
+      store,
+      readOrientation: () => (officeSettingsAvailable ? "column" : "row"),
+      onReady: () => delayedOnReady.promise,
+      recalculate: async () => {
+        throw new Error("Excel recalculation locked.");
+      },
+      hydrationTimeoutMs: 15,
+    });
+
+    officeSettingsAvailable = true;
+    delayedOnReady.resolve();
+    await delayedOnReady.promise;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(store.getState().orientation).toBe("column");
+    expect(store.getState().isRecalculating).toBe(false);
+    expect(store.getState().error).toBe(
+      "Failed to recalculate workbook: Excel recalculation locked.",
+    );
+  });
+
+  it("does not overwrite an explicit manual user toggle or recalculate when a delayed Office.onReady() resolves late", async () => {
+    const store = createOrientationStore("row");
+    const delayedOnReady = createDeferred();
+    let recalcCalls = 0;
 
     await bootstrapRuntime({
       store,
       readOrientation: () => "row",
       onReady: () => delayedOnReady.promise,
+      recalculate: async () => {
+        recalcCalls += 1;
+      },
       hydrationTimeoutMs: 15,
     });
 
@@ -285,6 +342,7 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
     await Promise.resolve();
 
     expect(store.getState().orientation).toBe("column");
+    expect(recalcCalls).toBe(0);
   });
 
   it("hydrates fallback orientation and resolves cleanly when Office.onReady() rejects or throws", async () => {
@@ -332,34 +390,32 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
     const createdWorkers: FakeGlobalWorker[] = [];
 
     class FakeGlobalWorker {
-      public onmessage: WorkerMessageHandler = null;
-      public onmessageerror: WorkerMessageHandler = null;
-      public onerror: WorkerErrorHandler = null;
-      private workerOnMessage: WorkerMessageHandler = null;
+      public onmessage: ((event: MessageEvent) => void) | null = null;
+      public onmessageerror: ((event: MessageEvent) => void) | null = null;
+      public onerror: ((event: ErrorEvent) => void) | null = null;
+      private workerOnMessage: ((event: MessageEvent) => void) | null = null;
 
       public constructor(_url: URL) {
-        const host: FactorialWorkerHost = {
-          set onmessage(handler: WorkerMessageHandler) {
-            thisHostOnMessage(handler);
-          },
+        const host: FactorialWorkerHost & {
+          onmessage: ((event: MessageEvent) => void) | null;
+        } = {
+          onmessage: null,
           postMessage: (response: FactorialWorkerResponse): void => {
             const cloned = structuredClone(response);
             queueMicrotask(() => {
-              this.onmessage?.({ data: cloned });
+              this.onmessage?.(new MessageEvent("message", { data: cloned }));
             });
           },
         };
-        const thisHostOnMessage = (handler: WorkerMessageHandler): void => {
-          this.workerOnMessage = handler;
-        };
         attachFactorialWorker(host);
+        this.workerOnMessage = host.onmessage;
         createdWorkers.push(this);
       }
 
       public postMessage(request: FactorialWorkerRequest): void {
         const cloned = structuredClone(request);
         queueMicrotask(() => {
-          this.workerOnMessage?.({ data: cloned });
+          this.workerOnMessage?.(new MessageEvent("message", { data: cloned }));
         });
       }
 
@@ -377,7 +433,15 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       expect(createdWorkers).toHaveLength(1);
     } finally {
       // Reset the shared singleton client via onerror so no fake Worker instance leaks across tests.
-      createdWorkers[0]?.onerror?.({ message: "Test teardown" });
+      createdWorkers[0]?.onerror?.(
+        Object.assign(new Event("error"), {
+          message: "Test teardown",
+          filename: "",
+          lineno: 0,
+          colno: 0,
+          error: undefined,
+        }),
+      );
       if (originalWorkerDescriptor) {
         Object.defineProperty(globalThis, "Worker", originalWorkerDescriptor);
       } else {

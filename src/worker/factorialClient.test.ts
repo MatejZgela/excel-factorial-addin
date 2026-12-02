@@ -6,18 +6,28 @@ import {
   type FactorialWorkerHost,
   type FactorialWorkerRequest,
   type FactorialWorkerResponse,
-  type WorkerErrorEventLike,
   type WorkerLike,
-  type WorkerMessageEventLike,
   isFactorialWorkerRequest,
   isFactorialWorkerResponse,
 } from "./protocol";
 
+function createErrorEvent(init: {
+  readonly message?: string;
+  readonly error?: unknown;
+}): ErrorEvent {
+  return Object.assign(new Event("error"), {
+    message: init.message ?? "",
+    filename: "",
+    lineno: 0,
+    colno: 0,
+    error: init.error,
+  });
+}
+
 class FakeWorker implements WorkerLike {
-  public onmessage: ((event: WorkerMessageEventLike) => void) | null = null;
-  public onmessageerror: ((event: WorkerMessageEventLike) => void) | null =
-    null;
-  public onerror: ((event: WorkerErrorEventLike) => void) | null = null;
+  public onmessage: ((event: MessageEvent) => void) | null = null;
+  public onmessageerror: ((event: MessageEvent) => void) | null = null;
+  public onerror: ((event: ErrorEvent) => void) | null = null;
   public readonly requests: FactorialWorkerRequest[] = [];
   public terminateCount = 0;
 
@@ -30,15 +40,18 @@ class FakeWorker implements WorkerLike {
   }
 
   public emitMessage(data: unknown): void {
-    this.onmessage?.({ data });
+    this.onmessage?.(new MessageEvent("message", { data }));
   }
 
   public emitMessageError(data: unknown = null): void {
-    this.onmessageerror?.({ data });
+    this.onmessageerror?.(new MessageEvent("messageerror", { data }));
   }
 
-  public emitError(event: WorkerErrorEventLike): void {
-    this.onerror?.(event);
+  public emitError(init: {
+    readonly message?: string;
+    readonly error?: unknown;
+  }): void {
+    this.onerror?.(createErrorEvent(init));
   }
 }
 
@@ -52,47 +65,16 @@ function createInMemoryWorkerBridge(onMultiply?: (step: number) => void): {
     getSpawnCount: () => spawnCount,
     createWorker: (): WorkerLike => {
       spawnCount += 1;
-      let clientOnMessage: ((event: WorkerMessageEventLike) => void) | null =
-        null;
-      let workerOnMessage: ((event: WorkerMessageEventLike) => void) | null =
-        null;
       let terminated = false;
 
-      const host: FactorialWorkerHost = {
-        set onmessage(
-          handler: ((event: WorkerMessageEventLike) => void) | null,
-        ) {
-          workerOnMessage = handler;
-        },
-        postMessage(response: FactorialWorkerResponse): void {
-          if (terminated) {
-            return;
-          }
-          const cloned = structuredClone(response);
-          queueMicrotask(() => {
-            if (!terminated) {
-              clientOnMessage?.({ data: cloned });
-            }
-          });
-        },
-      };
-
-      attachFactorialWorker(host, onMultiply);
-
-      return {
-        set onmessage(
-          handler: ((event: WorkerMessageEventLike) => void) | null,
-        ) {
-          clientOnMessage = handler;
-        },
-        set onmessageerror(
-          _handler: ((event: WorkerMessageEventLike) => void) | null,
-        ) {
-          // Unused in healthy in-memory bridge.
-        },
-        set onerror(_handler: ((event: WorkerErrorEventLike) => void) | null) {
-          // Unused in healthy in-memory bridge.
-        },
+      const workerClient: WorkerLike & {
+        onmessage: ((event: MessageEvent) => void) | null;
+        onmessageerror: ((event: MessageEvent) => void) | null;
+        onerror: ((event: ErrorEvent) => void) | null;
+      } = {
+        onmessage: null,
+        onmessageerror: null,
+        onerror: null,
         postMessage(request: FactorialWorkerRequest): void {
           if (terminated) {
             return;
@@ -101,16 +83,39 @@ function createInMemoryWorkerBridge(onMultiply?: (step: number) => void): {
           const cloned = structuredClone(request);
           queueMicrotask(() => {
             if (!terminated) {
-              workerOnMessage?.({ data: cloned });
+              host.onmessage?.(new MessageEvent("message", { data: cloned }));
             }
           });
         },
         terminate(): void {
           terminated = true;
-          clientOnMessage = null;
-          workerOnMessage = null;
+          workerClient.onmessage = null;
+          host.onmessage = null;
         },
       };
+
+      const host: FactorialWorkerHost & {
+        onmessage: ((event: MessageEvent) => void) | null;
+      } = {
+        onmessage: null,
+        postMessage(response: FactorialWorkerResponse): void {
+          if (terminated) {
+            return;
+          }
+          const cloned = structuredClone(response);
+          queueMicrotask(() => {
+            if (!terminated) {
+              workerClient.onmessage?.(
+                new MessageEvent("message", { data: cloned }),
+              );
+            }
+          });
+        },
+      };
+
+      attachFactorialWorker(host, onMultiply);
+
+      return workerClient;
     },
   };
 }
@@ -414,7 +419,9 @@ describe("createFactorialClient", () => {
     }
 
     // Even if a stale callback reference from the dead worker fires late, the new worker is unaffected.
-    detachedErrorRef?.({ message: "Stale error from dead worker" });
+    detachedErrorRef?.(
+      createErrorEvent({ message: "Stale error from dead worker" }),
+    );
     expect(secondWorker.terminateCount).toBe(0);
     expect(secondWorker.requests).toEqual([
       { type: "compute", requestId: 4, n: 3 },

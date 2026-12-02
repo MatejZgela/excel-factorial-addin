@@ -47,20 +47,21 @@ function createFakeDocumentSettings(options?: {
 
 function createFakeLocalStorage(initial?: string | null): {
   readonly storage: LocalStorageLike;
-  readonly getRaw: () => string | null;
+  readonly getRaw: (key?: string) => string | null;
 } {
-  let stored: string | null = initial ?? null;
+  const entries = new Map<string, string>();
+  if (typeof initial === "string") {
+    entries.set(ORIENTATION_STORAGE_KEY, initial);
+  }
 
   return {
-    getRaw: () => stored,
+    getRaw: (key = ORIENTATION_STORAGE_KEY) => entries.get(key) ?? null,
     storage: {
       getItem(key: string): string | null {
-        return key === ORIENTATION_STORAGE_KEY ? stored : null;
+        return entries.get(key) ?? null;
       },
       setItem(key: string, value: string): void {
-        if (key === ORIENTATION_STORAGE_KEY) {
-          stored = value;
-        }
+        entries.set(key, value);
       },
     },
   };
@@ -263,5 +264,66 @@ describe("orientationStorage", () => {
     ).rejects.toThrow("Workbook is read-only.");
 
     expect(local.getRaw()).toBe("column");
+  });
+
+  it("isolates localStorage fallback per workbook URL and falls back to base key when URL is unavailable", async () => {
+    const sharedStorage = createFakeLocalStorage();
+    const bookAUrl = "https://onedrive.live.com/BookA.xlsx";
+    const bookBUrl = "https://onedrive.live.com/BookB.xlsx";
+
+    const bookADoc = createFakeDocumentSettings({
+      initial: null,
+      saveResult: { status: "failed", error: { message: "Read-only workbook" } },
+    });
+    await expect(
+      persistOrientation("column", {
+        getDocumentSettings: () => bookADoc.settings,
+        getDocumentUrl: () => `  ${bookAUrl}  `,
+        getLocalStorage: () => sharedStorage.storage,
+      }),
+    ).rejects.toThrow("Read-only workbook");
+
+    expect(sharedStorage.getRaw(`${ORIENTATION_STORAGE_KEY}:${bookAUrl}`)).toBe(
+      "column",
+    );
+    expect(sharedStorage.getRaw(ORIENTATION_STORAGE_KEY)).toBeNull();
+
+    // Workbook A's read-only reload recovers its own URL-scoped fallback.
+    const bookAReloadSettings = createFakeDocumentSettings({ initial: null });
+    expect(
+      readPersistedOrientation({
+        getDocumentSettings: () => bookAReloadSettings.settings,
+        getDocumentUrl: () => bookAUrl,
+        getLocalStorage: () => sharedStorage.storage,
+      }),
+    ).toBe("column");
+
+    // Untouched Workbook B does not inherit Workbook A's setting.
+    const bookBSettings = createFakeDocumentSettings({ initial: null });
+    expect(
+      readPersistedOrientation({
+        getDocumentSettings: () => bookBSettings.settings,
+        getDocumentUrl: () => bookBUrl,
+        getLocalStorage: () => sharedStorage.storage,
+      }),
+    ).toBe("row");
+
+    // Blank, whitespace, or throwing getDocumentUrl uses the unscoped base key cleanly.
+    await persistOrientation("column", {
+      getDocumentSettings: () => undefined,
+      getDocumentUrl: () => "   ",
+      getLocalStorage: () => sharedStorage.storage,
+    });
+    expect(sharedStorage.getRaw(ORIENTATION_STORAGE_KEY)).toBe("column");
+
+    expect(
+      readPersistedOrientation({
+        getDocumentSettings: () => undefined,
+        getDocumentUrl: () => {
+          throw new Error("Document URL unavailable");
+        },
+        getLocalStorage: () => sharedStorage.storage,
+      }),
+    ).toBe("column");
   });
 });

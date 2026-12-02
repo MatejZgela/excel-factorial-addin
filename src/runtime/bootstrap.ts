@@ -1,4 +1,5 @@
 import type { Orientation } from "../domain/spill";
+import { recalculateWorkbook } from "../office/orientationController";
 import { readPersistedOrientation } from "../office/orientationStorage";
 import {
   orientationStore,
@@ -11,6 +12,7 @@ export interface BootstrapRuntimeOptions {
   readonly store?: OrientationStore;
   readonly readOrientation?: () => Orientation;
   readonly onReady?: (() => PromiseLike<unknown>) | undefined;
+  readonly recalculate?: () => Promise<void>;
   readonly hydrationTimeoutMs?: number;
 }
 
@@ -21,6 +23,23 @@ function defaultOnReady(): (() => PromiseLike<unknown>) | undefined {
   return undefined;
 }
 
+function defaultRecalculate(): Promise<void> {
+  if (typeof Excel !== "undefined" && typeof Excel.run === "function") {
+    return recalculateWorkbook();
+  }
+  return Promise.resolve();
+}
+
+function formatRecalculateError(reason: unknown): string {
+  if (reason instanceof Error && reason.message.length > 0) {
+    return reason.message;
+  }
+  if (typeof reason === "string" && reason.length > 0) {
+    return reason;
+  }
+  return "Unknown error.";
+}
+
 /**
  * Hydrates persisted orientation into the Zustand store once `Office.onReady()` completes.
  *
@@ -28,8 +47,8 @@ function defaultOnReady(): (() => PromiseLike<unknown>) | undefined {
  * In Excel on the Web, evaluating custom functions while the Task Pane is closed can leave
  * `Office.onReady()` pending until the pane is opened. Falling back to `readPersistedOrientation()`
  * (mirrored `localStorage` -> `'row'`) after `hydrationTimeoutMs` prevents an indefinite `#BUSY!`
- * deadlock while still reconciling `Office.context.document.settings` if `Office.onReady()`
- * resolves later before any manual user toggle.
+ * deadlock while still reconciling `Office.context.document.settings` (and triggering a workbook
+ * recalculation if orientation changed) when `Office.onReady()` resolves later before a user toggle.
  */
 export function bootstrapRuntime(
   options: BootstrapRuntimeOptions = {},
@@ -37,6 +56,7 @@ export function bootstrapRuntime(
   const store = options.store ?? orientationStore;
   const readOrientation = options.readOrientation ?? readPersistedOrientation;
   const onReady = "onReady" in options ? options.onReady : defaultOnReady();
+  const recalculate = options.recalculate ?? defaultRecalculate;
   const hydrationTimeoutMs =
     options.hydrationTimeoutMs ?? DEFAULT_HYDRATION_TIMEOUT_MS;
 
@@ -86,12 +106,54 @@ export function bootstrapRuntime(
       Promise.resolve(onReady()).then(
         () => {
           clearTimeout(timeoutId);
-          unsubscribe();
           if (!settled) {
+            unsubscribe();
             finishBootstrap();
             return;
           }
+
+          const previous = store.getState().orientation;
           applyHydratedOrientation();
+
+          if (!externallyMutated && store.getState().orientation !== previous) {
+            hydrating = true;
+            try {
+              store
+                .getState()
+                .beginOrientationSync(store.getState().orientation);
+            } finally {
+              hydrating = false;
+            }
+
+            let recalcPromise: Promise<void>;
+            try {
+              recalcPromise = Promise.resolve(recalculate());
+            } catch (error: unknown) {
+              recalcPromise = Promise.reject(error);
+            }
+
+            recalcPromise.then(
+              () => {
+                unsubscribe();
+                if (!externallyMutated) {
+                  store.getState().finishOrientationSync(null);
+                }
+              },
+              (reason: unknown) => {
+                unsubscribe();
+                if (!externallyMutated) {
+                  store
+                    .getState()
+                    .finishOrientationSync(
+                      `Failed to recalculate workbook: ${formatRecalculateError(reason)}`,
+                    );
+                }
+              },
+            );
+            return;
+          }
+
+          unsubscribe();
         },
         () => {
           clearTimeout(timeoutId);

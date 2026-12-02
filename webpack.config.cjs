@@ -1,8 +1,63 @@
 const path = require("node:path");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
-const CustomFunctionsMetadataPlugin = require("custom-functions-metadata-plugin");
+const { generateCustomFunctionsMetadata } = require("custom-functions-metadata");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const devCerts = require("office-addin-dev-certs");
+const webpack = require("webpack");
+
+/**
+ * Emits `functions.json` via `custom-functions-metadata` without attaching
+ * `custom-functions-metadata-plugin`'s `loader.js`, which appends an unguarded
+ * `CustomFunctions.associate(...)` call that crashes standalone browsers and
+ * duplicates the guarded registration in `src/index.tsx`.
+ */
+class CustomFunctionsMetadataEmitPlugin {
+  /**
+   * @param {{ input: string; output: string }} options
+   */
+  constructor(options) {
+    this.inputPath = path.resolve(__dirname, options.input);
+    this.output = options.output;
+  }
+
+  /**
+   * @param {import("webpack").Compiler} compiler
+   */
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap(
+      "CustomFunctionsMetadataEmitPlugin",
+      (compilation) => {
+        compilation.hooks.processAssets.tapPromise(
+          {
+            name: "CustomFunctionsMetadataEmitPlugin",
+            stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL,
+          },
+          async () => {
+            compilation.fileDependencies.add(this.inputPath);
+            const result = await generateCustomFunctionsMetadata(
+              [this.inputPath],
+              false,
+            );
+
+            if (result.errors.length > 0) {
+              for (const err of result.errors) {
+                compilation.errors.push(
+                  new webpack.WebpackError(`${this.inputPath}: ${err}`),
+                );
+              }
+              return;
+            }
+
+            compilation.emitAsset(
+              this.output,
+              new webpack.sources.RawSource(result.metadataJson),
+            );
+          },
+        );
+      },
+    );
+  }
+}
 
 /**
  * @param {Record<string, unknown> | undefined} env
@@ -45,7 +100,7 @@ module.exports = async (env) => {
       ],
     },
     plugins: [
-      new CustomFunctionsMetadataPlugin({
+      new CustomFunctionsMetadataEmitPlugin({
         output: "functions.json",
         input: "./src/functions/functions.ts",
       }),

@@ -5,7 +5,11 @@ export const DEFAULT_ORIENTATION: Orientation = "row";
 
 export interface OrientationState {
   readonly orientation: Orientation;
+  readonly isRecalculating: boolean;
+  readonly error: string | null;
   readonly setOrientation: (orientation: Orientation) => void;
+  readonly beginOrientationSync: (orientation: Orientation) => void;
+  readonly finishOrientationSync: (error?: string | null) => void;
 }
 
 export type OrientationStore = StoreApi<OrientationState>;
@@ -20,8 +24,16 @@ export function createOrientationStore(
 ): OrientationStore {
   return createStore<OrientationState>((set) => ({
     orientation: initialOrientation,
+    isRecalculating: false,
+    error: null,
     setOrientation: (orientation: Orientation) => {
       set({ orientation });
+    },
+    beginOrientationSync: (orientation: Orientation) => {
+      set({ orientation, isRecalculating: true, error: null });
+    },
+    finishOrientationSync: (error: string | null = null) => {
+      set({ isRecalculating: false, error });
     },
   }));
 }

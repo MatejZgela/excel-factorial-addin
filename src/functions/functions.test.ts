@@ -39,7 +39,7 @@ const fakeCustomFunctions = {
     nullReference: "#NULL!",
   },
   Error: FakeCustomFunctionsError,
-  associate: (): void => {},
+  associate: (): void => { },
 };
 
 function createDeferred(): {
@@ -47,8 +47,8 @@ function createDeferred(): {
   readonly resolve: () => void;
   readonly reject: (reason: unknown) => void;
 } {
-  let resolveFn = (): void => {};
-  let rejectFn = (_reason: unknown): void => {};
+  let resolveFn = (): void => { };
+  let rejectFn = (_reason: unknown): void => { };
   const promise = new Promise<void>((resolve, reject) => {
     resolveFn = resolve;
     rejectFn = reject;
@@ -85,8 +85,8 @@ function createInMemoryWorkerClient(onMultiply?: (step: number) => void) {
       ) {
         clientOnMessage = handler;
       },
-      set onmessageerror(_handler: WorkerMessageHandler) {},
-      set onerror(_handler: WorkerErrorHandler) {},
+      set onmessageerror(_handler: WorkerMessageHandler) { },
+      set onerror(_handler: WorkerErrorHandler) { },
       postMessage(request: FactorialWorkerRequest): void {
         const cloned = structuredClone(request);
         queueMicrotask(() => {
@@ -133,13 +133,11 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       return matrix;
     });
 
-    // Flush microtasks while `Office.onReady()` is still pending: store is still 'row' and call waits.
     await Promise.resolve();
     await Promise.resolve();
     expect(store.getState().orientation).toBe("row");
     expect(settled).toBe(false);
 
-    // Complete `Office.onReady()`: store hydrates to 'column' before `factorialRow` shapes output.
     deferredOnReady.resolve();
 
     await expect(callPromise).resolves.toEqual([[1], [1], [2], [6], [24]]);
@@ -171,7 +169,6 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       [24],
       [120],
     ]);
-    // Orientation toggle hits the Worker prefix cache with zero new BigInt multiplications.
     expect(multiplied).toHaveLength(5);
 
     const col18 = await factorialRow(18);
@@ -207,10 +204,8 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       }
     }
 
-    // Invalid inputs fail fast before posting to the Worker.
     expect(computeCalls).toBe(0);
 
-    // Also maps InvalidFactorialInputError rejected asynchronously by the Worker client.
     const workerRejectedFn = createFactorialRow({
       ready: Promise.resolve(),
       compute: async (n) => {
@@ -262,10 +257,8 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       hydrationTimeoutMs: 15,
     });
 
-    // Timeout hydrated from mirrored localStorage ("column") without hanging on #BUSY!.
     expect(store.getState().orientation).toBe("column");
 
-    // When Task Pane opens later and `Office.onReady()` resolves, workbook settings ("row") reconcile.
     officeSettingsAvailable = true;
     delayedOnReady.resolve();
     await delayedOnReady.promise;
@@ -285,7 +278,6 @@ describe("factorialRow & Shared Runtime bootstrap", () => {
       hydrationTimeoutMs: 15,
     });
 
-    // User manually toggles orientation before delayed `Office.onReady()` settles.
     store.getState().setOrientation("column");
 
     delayedOnReady.resolve();

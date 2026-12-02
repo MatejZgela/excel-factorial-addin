@@ -1,0 +1,190 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: #f8f9fa;
+  color: #1f2328;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.taskpane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 420px;
+  padding: 16px;
+}
+
+.taskpane__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.taskpane__badge {
+  align-self: flex-start;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background-color: #e8f1fb;
+  color: #0f548c;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.taskpane__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.taskpane__description {
+  margin: 0;
+  color: #4b5563;
+  font-size: 13px;
+}
+
+.taskpane__description code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: #eef1f4;
+  color: #111827;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+
+.orientation-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.orientation-group__legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+}
+
+.orientation-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.orientation-option:hover {
+  border-color: #9ca3af;
+}
+
+.orientation-option:focus-within {
+  outline: 2px solid #0f6cbd;
+  outline-offset: 2px;
+}
+
+.orientation-option--selected {
+  border-color: #0f6cbd;
+  background-color: #f0f6fc;
+}
+
+.orientation-option__input {
+  margin: 2px 0 0;
+  accent-color: #0f6cbd;
+}
+
+.orientation-option__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.orientation-option__label {
+  font-weight: 600;
+  color: #111827;
+}
+
+.orientation-option__hint {
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.taskpane__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin: 0;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.taskpane__spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #cbd5e1;
+  border-top-color: #0f6cbd;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: taskpane-spin 0.8s linear infinite;
+}
+
+@keyframes taskpane-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.taskpane__error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #f1aeb5;
+  border-left: 3px solid #c50f1f;
+  border-radius: 6px;
+  background-color: #fdf2f4;
+  color: #7f1d1d;
+  font-size: 12px;
+}
+
+.taskpane__error-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.taskpane__retry {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border: 1px solid #c50f1f;
+  border-radius: 4px;
+  background-color: #ffffff;
+  color: #991b1b;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.taskpane__retry:hover {
+  background-color: #fee2e2;
+}
+
+.taskpane__retry:focus-visible {
+  outline: 2px solid #0f6cbd;
+  outline-offset: 2px;
+}

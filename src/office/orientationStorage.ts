@@ -1,7 +1,7 @@
 import type { Orientation } from "../domain/spill";
 import { DEFAULT_ORIENTATION } from "../state/orientationStore";
 
-export const ORIENTATION_STORAGE_KEY = "velixo.factorialRow.orientation";
+export const ORIENTATION_STORAGE_KEY = "bigmath.factorialRow.orientation";
 
 export interface DocumentSettingsResultLike {
   readonly status: Office.AsyncResultStatus | "succeeded" | "failed";

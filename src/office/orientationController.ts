@@ -39,7 +39,7 @@ function formatErrorMessage(reason: unknown): string {
  *
  * Why `fullRebuild` + `delayForCellEdit: true`:
  * `CalculationType.full` skips clean non-volatile custom functions, so `fullRebuild`
- * is required to re-evaluate existing `=TESTVELIXO.FACTORIALROW(N)` cells on orientation
+ * is required to re-evaluate existing `=BIGMATH.FACTORIALROW(N)` cells on orientation
  * change. `delayForCellEdit: true` queues recalculation cleanly instead of failing with
  * `InvalidOperationInCellEditMode` when the user clicks the Task Pane mid-cell edit.
  */

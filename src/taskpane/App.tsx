@@ -48,10 +48,10 @@ export function App({
   return (
     <main className="taskpane">
       <header className="taskpane__header">
-        <span className="taskpane__badge">TESTVELIXO</span>
+        <span className="taskpane__badge">BIGMATH</span>
         <h1 className="taskpane__title">Factorial Row</h1>
         <p className="taskpane__description">
-          <code>=TESTVELIXO.FACTORIALROW(N)</code> spills <code>0!</code>{" "}
+          <code>=BIGMATH.FACTORIALROW(N)</code> spills <code>0!</code>{" "}
           through <code>N!</code> (<code>N + 1</code> values for integer{" "}
           <code>0 &lt;= N &lt;= 500</code>). Values from <code>18!</code>{" "}
           onward are returned as exact text to prevent Excel 15-digit

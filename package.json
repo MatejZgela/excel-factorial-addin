@@ -1,9 +1,9 @@
 {
-  "name": "velixo-factorial-row",
+  "name": "excel-factorial-row",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Excel Add-in implementing TESTVELIXO.FACTORIALROW in an Office.js Shared Runtime.",
+  "description": "Excel Add-in implementing BIGMATH.FACTORIALROW in an Office.js Shared Runtime.",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

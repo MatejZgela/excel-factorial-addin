@@ -28,7 +28,7 @@ describe("src/index.tsx entrypoint", () => {
 
     const rootEl = document.getElementById("root");
     expect(rootEl?.textContent).toContain("Factorial Row");
-    expect(rootEl?.textContent).toContain("=TESTVELIXO.FACTORIALROW(N)");
+    expect(rootEl?.textContent).toContain("=BIGMATH.FACTORIALROW(N)");
     expect(rootEl?.textContent).toContain("Active spill: Row (horizontal)");
   });
 

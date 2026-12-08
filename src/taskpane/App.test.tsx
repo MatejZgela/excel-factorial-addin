@@ -65,7 +65,7 @@ describe("Task Pane App", () => {
     Reflect.deleteProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT");
   });
 
-  it("renders title, TESTVELIXO.FACTORIALROW(N) description, and active Row radio by default", async () => {
+  it("renders title, BIGMATH.FACTORIALROW(N) description, and active Row radio by default", async () => {
     const store = createOrientationStore("row");
     const controller = createOrientationController({
       store,
@@ -83,7 +83,7 @@ describe("Task Pane App", () => {
     });
 
     expect(container.textContent).toContain("Factorial Row");
-    expect(container.textContent).toContain("=TESTVELIXO.FACTORIALROW(N)");
+    expect(container.textContent).toContain("=BIGMATH.FACTORIALROW(N)");
     expect(getRadioInput(container, "row").checked).toBe(true);
     expect(getRadioInput(container, "column").checked).toBe(false);
     expect(container.textContent).toContain("Active spill: Row (horizontal)");

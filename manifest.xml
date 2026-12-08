@@ -5,14 +5,14 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>7f3c9a42-5e1b-4d8a-9c2f-3b6e8d104a75</Id>
-  <Version>1.0.0.1</Version>
-  <ProviderName>Velixo Assessment</ProviderName>
+  <Version>1.0.0.2</Version>
+  <ProviderName>BigMath</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
-  <DisplayName DefaultValue="Velixo Factorial Row"/>
+  <DisplayName DefaultValue="Factorial Row"/>
   <Description DefaultValue="Calculates factorials 0! through N! as a dynamic spill range."/>
   <IconUrl DefaultValue="https://localhost:3000/assets/icon-32.png"/>
   <HighResolutionIconUrl DefaultValue="https://localhost:3000/assets/icon-64.png"/>
-  <SupportUrl DefaultValue="https://www.velixo.com"/>
+  <SupportUrl DefaultValue="https://github.com/MatejZgela/excel-factorial-row"/>
   <AppDomains>
     <AppDomain>https://localhost:3000</AppDomain>
   </AppDomains>
@@ -94,12 +94,12 @@
         <bt:Url id="Functions.Metadata.Url" DefaultValue="https://localhost:3000/functions.json"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="Functions.Namespace" DefaultValue="TESTVELIXO"/>
-        <bt:String id="CommandsGroup.Label" DefaultValue="Velixo"/>
+        <bt:String id="Functions.Namespace" DefaultValue="BIGMATH"/>
+        <bt:String id="CommandsGroup.Label" DefaultValue="BigMath"/>
         <bt:String id="TaskpaneButton.Label" DefaultValue="Factorial Options"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Configure row or column spill orientation for TESTVELIXO.FACTORIALROW."/>
+        <bt:String id="TaskpaneButton.Tooltip" DefaultValue="Configure row or column spill orientation for BIGMATH.FACTORIALROW."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

@@ -1,25 +1,23 @@
-# Velixo Excel Add-in — `TESTVELIXO.FACTORIALROW`
+# Excel Factorial Row — `BIGMATH.FACTORIALROW`
 
-Excel Custom Function and Task Pane add-in implementing `=TESTVELIXO.FACTORIALROW(N)` inside an Office.js Shared Runtime (`SharedRuntime 1.1`), built with strict TypeScript, Webpack 5, React 19, and `zustand/vanilla`.
+An Office.js Shared Runtime (`SharedRuntime 1.1`) Excel Add-in that adds `=BIGMATH.FACTORIALROW(N)`—a dynamic-array custom function that computes exact factorials from `0!` through `N!` up to `N = 500`, backed by a Dedicated Web Worker `BigInt` prefix cache and a React 19 Task Pane for live Row/Column spill orientation control.
 
----
-
-## 1. Overview & Implemented Scope
-
-### Core Deliverable
-- **`=TESTVELIXO.FACTORIALROW(N)` (`TESTVELIXO` namespace):** Validates integer `0 <= N <= 500` (normalizing `-0` to `0`) and returns `[0!, 1!, ..., N!]` as a 2D dynamic spill array (`1 × (N + 1)` horizontal row by default). Negative, fractional, non-numeric, or `N > 500` inputs return `#NUM!` (`CustomFunctions.ErrorCode.invalidNumber`).
-- **Strict TypeScript:** Enforced via `strict: true` and `noUncheckedIndexedAccess: true` with zero `any`, `@ts-ignore`, or `as` casts across `src/`.
-
-### Implemented Optional Features (All 5)
-1. **Task Pane Orientation Toggle & Live Recalculation:** Accessible React 19 + `zustand/vanilla` Task Pane (**Home → Velixo → Factorial Options**) with `Row` / `Column` radio controls, polite recalculation status, inline error alert with **Retry**, and live workbook re-spill via `Excel.CalculationType.fullRebuild`.
-2. **Persistence Across Reloads:** Saves the selected orientation to workbook-scoped `Office.context.document.settings` with a document-URL-scoped `localStorage` fallback, preserving orientation across Excel on the Web reloads even when the Task Pane stays closed.
-3. **Single-Calculation `BigInt` Prefix Cache:** Monotonic prefix cache (`createFactorialEngine`) multiplies and formats each `k!` (`1 <= k <= 500`) at most once per runtime session, serving subsequent smaller or larger `N` calls from cached prefixes.
-4. **Exact Precision up to `N = 500`:** Iterative native `BigInt` calculation returns `number` for `0!`–`17!` and exact base-10 decimal `string` values for `18!`–`500!` (`500!` has 1,135 digits), avoiding Excel's 15-significant-digit truncation.
-5. **Dedicated Web Worker Offload:** Lazily instantiated singleton Web Worker (`src/worker/factorial.worker.ts`) isolates `BigInt` arithmetic and cache ownership off the Shared Runtime UI thread.
+Excel's built-in `FACT(N)` overflows to `#NUM!` above `170!`, loses precision past 15 significant digits (`21!` already truncates), and returns a single value instead of a spilled sequence. This add-in solves all three constraints while keeping computation off the UI thread.
 
 ---
 
-## 2. Prerequisites, Scripts & Excel on the Web Side-Loading
+## Features
+
+- **Dynamic array custom function (`=BIGMATH.FACTORIALROW(N)`):** Validates integer `0 <= N <= 500` (normalizing `-0` to `0`) and returns `[0!, 1!, ..., N!]` (`N + 1` values) as a 2D dynamic spill range (`1 × (N + 1)` horizontal row by default). Negative, fractional, non-numeric, or `N > 500` inputs return `#NUM!` (`CustomFunctions.ErrorCode.invalidNumber`).
+- **Exact precision up to `N = 500`:** Iterative native `BigInt` arithmetic returns `number` for `0!`–`17!` and exact base-10 decimal `string` values for `18!`–`500!` (`500!` has 1,135 digits), preventing Excel's 15-significant-digit truncation.
+- **Single-calculation `BigInt` prefix cache in a Dedicated Web Worker:** A lazily instantiated singleton Web Worker (`src/worker/factorial.worker.ts`) owns a monotonic prefix cache (`createFactorialEngine`) so each `k!` (`1 <= k <= 500`) is multiplied and formatted at most once per session without blocking the UI thread.
+- **Task Pane orientation toggle & live recalculation:** Accessible React 19 + `zustand/vanilla` Task Pane (**Home → BigMath → Factorial Options**) with `Row` / `Column` radio controls, polite recalculation status, inline error banner with **Retry**, and live worksheet re-spill via `Excel.CalculationType.fullRebuild`.
+- **Per-workbook reload persistence:** Saves orientation in workbook-scoped `Office.context.document.settings` with a document-URL-scoped `localStorage` fallback so orientation survives Excel on the Web reloads even when the Task Pane stays closed.
+- **Strict TypeScript:** Built with `strict: true` and `noUncheckedIndexedAccess: true` and zero `any`, `@ts-ignore`, or `as` casts across `src/`.
+
+---
+
+## Prerequisites, Scripts & Side-Loading in Excel on the Web
 
 ### Prerequisites
 - **Node.js 22+** and **npm**
@@ -48,13 +46,13 @@ Excel Custom Function and Task Pane add-in implementing `=TESTVELIXO.FACTORIALRO
    ```
 3. Open `https://localhost:3000/taskpane.html` once directly in Chrome or Edge to verify (or accept) the local `office-addin-dev-certs` HTTPS certificate and confirm the Task Pane renders without TLS warnings. If the browser does not trust `https://localhost:3000`, Excel on the Web will silently block `/functions.json` and `/taskpane.js` and evaluate formulas to `#NAME?` or `#BUSY!`.
 4. Open a blank workbook in Excel on the Web, navigate to **Home → Add-ins → More Add-ins → MY ADD-INS → Upload My Add-in** (or **Insert → Add-ins → Upload My Add-in**), select `manifest.xml`, and click **Upload**.
-5. Enter `=TESTVELIXO.FACTORIALROW(20)` or `=TESTVELIXO.FACTORIALROW(500)` in any worksheet cell. Open the Task Pane via **Home → Velixo → Factorial Options** to toggle between `Row` and `Column` spilling.
+5. Enter `=BIGMATH.FACTORIALROW(20)` or `=BIGMATH.FACTORIALROW(500)` in any worksheet cell. Open the Task Pane via **Home → BigMath → Factorial Options** to toggle between `Row` and `Column` spilling.
 
 > **Why Chromium Private Network Access (PNA) is configured:** Excel on the Web runs on a public origin (`*.officeapps.live.com`) while requesting `/functions.json` and `/taskpane.js` from loopback (`https://localhost:3000`). Chromium sends CORS + PNA `OPTIONS` preflight requests (`Access-Control-Request-Private-Network: true`). `webpack.config.cjs` attaches `Access-Control-Allow-Private-Network: true` alongside CORS headers and registers a dedicated middleware returning `204 No Content` on `OPTIONS` (because `webpack-dev-middleware` only handles `GET`/`HEAD` and otherwise falls through to `404`).
 
 ---
 
-## 3. Architecture & Key Engineering Decisions
+## Architecture & Design Notes
 
 ```text
 src/
@@ -71,8 +69,8 @@ src/
 ### Layered Separation Without Overengineering
 `src/domain/` (`validation.ts`, `factorial.ts`, `spill.ts`) has zero imports or globals from `Office`, `Excel`, `CustomFunctions`, `Worker`, `window`, `localStorage`, `react`, or `zustand`, so domain logic runs directly in Node/Vitest in milliseconds. Surrounding adapters stay thin: `orientationStore.ts` uses `zustand/vanilla` (`createStore`) so non-UI modules stay React-free; `protocol.ts` types `WorkerLike` and `FactorialWorkerHost` with contravariant event handlers (`this: never`) so native DOM `Worker` and `DedicatedWorkerGlobalScope` (`self`) satisfy the same contract as Node test doubles without wrapper adapters; and `orientationController.ts` calls `Excel.run` directly without proxy layers or type casts.
 
-### `N + 1` Spill Cells (`[0!, 1!, ..., N!]`)
-The specification lists the sequence `[0!, 1!, 2!, 3!, ..., N!]` immediately before referring to "a spill range of N cells" (contrasting dynamic multi-cell spilling against returning a single comma-delimited string). Because `0!` through `N!` is inclusive of `0! = 1`, the sequence contains `N + 1` values (`[[1]]` when `N = 0`, 6 cells when `N = 5`, and 501 cells when `N = 500`). `shapeSpillMatrix` always returns a rectangular 2D matrix: `1 × (N + 1)` for `"row"` and `(N + 1) × 1` for `"column"`.
+### Inclusive `0!..N!` Spill Shape (`N + 1` Cells)
+Because the sequence starts at `0! = 1` and includes `N!`, `=BIGMATH.FACTORIALROW(N)` returns `N + 1` values (`[[1]]` when `N = 0`, 6 cells when `N = 5`, and 501 cells when `N = 500`). `shapeSpillMatrix` always produces a rectangular 2D matrix: `1 × (N + 1)` for `"row"` and `(N + 1) × 1` for `"column"`.
 
 ### Excel 15-Digit Precision Boundary (`17!` vs `18!..500!`)
 Excel stores numeric values as IEEE-754 doubles capped at 15 significant digits. `formatFactorialForExcel` returns `number` for `0!`–`17!` (`<= 999_999_999_999_999n`, i.e., `10^15 - 1`, where `17! = 355,687,428,096,000` is 15 digits) and exact base-10 `string` values for `18!`–`500!`:
@@ -87,18 +85,5 @@ Cutting over to `string` at `10^15` (`18!`) keeps every returned `number` inside
 
 ### Shared Runtime Lifecycle, Persistence & Recalculation
 - **Guarded registration & bounded hydration:** `src/index.tsx` calls `CustomFunctions.associate("FACTORIALROW", factorialRow)` synchronously at module load (guarded by `typeof CustomFunctions !== "undefined"`), while `factorialRow` awaits `runtimeReady` before reading orientation. Because Excel on the Web can leave `Office.onReady()` pending when evaluating formulas on reload while the Task Pane is closed, `bootstrapRuntime` bounds hydration with a `1500ms` timeout (`readPersistedOrientation()`) to avoid `#BUSY!` deadlocks. If a delayed `Office.onReady()` later hydrates a different orientation from `document.settings` (before any user toggle), `bootstrapRuntime` reconciles Zustand and calls `recalculateWorkbook()` automatically so spilled cells match the stored setting.
-- **Persistence precedence & workbook isolation:** `readPersistedOrientation` checks `Office.context.document.settings` first (defaulting corrupt workbook values directly to `'row'`), falls back to `localStorage` scoped by `Office.context.document.url` (`velixo.factorialRow.orientation:<url>`, wrapped in `try/catch` for sandboxed iframe `SecurityError`) when `document.settings` is unset or unavailable, and defaults to `'row'`.
+- **Persistence precedence & workbook isolation:** `readPersistedOrientation` checks `Office.context.document.settings` first (defaulting corrupt workbook values directly to `'row'`), falls back to `localStorage` scoped by `Office.context.document.url` (`bigmath.factorialRow.orientation:<url>`, wrapped in `try/catch` for sandboxed iframe `SecurityError`) when `document.settings` is unset or unavailable, and defaults to `'row'`.
 - **Non-volatile recalculation:** Orientation toggles execute `persistOrientation` and `recalculateWorkbook` concurrently via `Promise.allSettled` (guarded by a monotonic `operationId` for rapid clicks) and run `context.workbook.application.calculate(Excel.CalculationType.fullRebuild)` inside `Excel.run({ delayForCellEdit: true }, ...)`. `fullRebuild` re-evaluates existing `FACTORIALROW` cells without marking the function `@volatile` (which would recalculate on unrelated edits) and unlike `CalculationType.full` (which skips clean non-volatile custom functions), while `delayForCellEdit: true` avoids `InvalidOperationInCellEditMode` during active cell edits.
-
----
-
-## 4. AI Usage Disclosure
-
-I defined the architecture, domain invariants (`17!` precision cutover, single-owner Worker `BigInt` prefix cache, Shared Runtime hydration lifecycle, and `fullRebuild` recalculation strategy), and test boundaries up front. I used AI coding assistance as an implementation accelerator for project scaffolding, Webpack/manifest configuration, and unit test expansion, reviewing generated diffs and emitted `dist/` bundles manually and verifying behavior live in Excel on the Web.
-
-Concrete AI-generated deficiencies I identified and corrected during review and iteration:
-- **Wrapper over-abstraction:** Stripped AI-generated proxy boilerplate (`ExcelHostLike` interfaces and pass-through `Worker`/`self` setter adapters) down to direct `Excel.run` calls and contravariant DOM `Worker` port types (`this: never`).
-- **Loader-injected `CustomFunctions.associate` crash:** Inspecting `dist/taskpane.js` showed `custom-functions-metadata-plugin`'s loader appended an unguarded `CustomFunctions.associate` call that threw `ReferenceError` when opening `taskpane.html` in a standalone browser for HTTPS certificate trust and double-registered inside Excel. I replaced it with a small `generateCustomFunctionsMetadata` asset plugin.
-- **Late-hydration workbook desync:** When `Office.onReady()` resolved after the `1500ms` timeout on cold reload and hydrated a non-default orientation, the initial bootstrap updated Zustand without calling `recalculateWorkbook()`, leaving spilled cells out of sync with the Task Pane.
-- **Cross-workbook `localStorage` leakage:** Scoped the `localStorage` fallback key by `Office.context.document.url` so multiple open workbooks on the same origin cannot leak orientation state across files.
-- **SSR-only UI tests:** Replaced static `renderToStaticMarkup` HTML string checks in `App.test.tsx` with interactive `happy-dom` (`createRoot` + `act`) tests covering radio clicks, async recalculating state, and `Retry` recovery.
